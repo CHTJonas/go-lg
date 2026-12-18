@@ -1,4 +1,4 @@
-VER:=$(shell git describe --tags --always --dirty)
+VER:=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GO?=go
 GOBIN:=$(or $(shell $(GO) env GOBIN), $(shell $(GO) env GOPATH)/bin)
 GOOPTS=-trimpath -mod=readonly -ldflags "-X main.version=$(VER:v%=%) -s -w -buildid="
@@ -8,6 +8,7 @@ GOFMT=$(GO) fmt
 GOTEST=$(GO) test $(GOOPTS)
 GOBUILD=$(GO) build $(GOOPTS)
 GOLICENSES=$(GOBIN)/go-licenses
+GOLICENSES_VER=v1.6.0
 
 .PHONY: all
 all:
@@ -22,11 +23,31 @@ dir:
 .PHONY: mod
 mod:
 	$(GOMOD) download
-	$(GOINSTALL) github.com/google/go-licenses@latest
+
+.PHONY: tools
+tools:
+	$(GOINSTALL) github.com/google/go-licenses@$(GOLICENSES_VER)
 
 .PHONY: format
 format:
 	$(GOFMT) ./...
+
+.PHONY: test
+test:
+	$(GOTEST) -race -cover ./...
+
+.PHONY: license
+license: dir mod tools
+	@cp NOTICE bin/NOTICE
+	@cp LICENSE bin/LICENSE
+	@rm -rf bin/licenses bin/third-party-licenses.zip
+	$(GOLICENSES) save . --ignore github.com/CHTJonas/go-lg --save_path bin/licenses
+	(cd bin/licenses && zip -r ../third-party-licenses.zip . -i '*/LICENSE' '*/LICENSE.*' '*/NOTICE' '*/NOTICE.*' '*/COPYING' '*/COPYING.*')
+	@rm -rf bin/licenses
+
+.PHONY: clean
+clean:
+	@rm -rf bin
 
 .PHONY: build/linux/armv7
 build/linux/armv7: dir mod
@@ -49,16 +70,3 @@ build/linux: build/linux/armv7 build/linux/arm64 build/linux/386 build/linux/amd
 
 .PHONY: build
 build: build/linux
-
-.PHONY: license
-license: dir mod
-	@cp NOTICE bin/NOTICE
-	@cp LICENSE bin/LICENSE
-	@rm -rf bin/licenses bin/third-party-licenses.zip
-	$(GOLICENSES) save . --ignore github.com/CHTJonas/go-lg --save_path bin/licenses
-	(cd bin/licenses && zip -r ../third-party-licenses.zip . -i '*/LICENSE' '*/LICENSE.*' '*/NOTICE' '*/NOTICE.*' '*/COPYING' '*/COPYING.*')
-	@rm -rf bin/licenses
-
-.PHONY: clean
-clean:
-	@rm -rf bin
